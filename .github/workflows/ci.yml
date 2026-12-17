@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install Linux prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libuv1-dev libssl-dev zlib1g-dev libclang-dev
+
+      - name: Install macOS prerequisites
+        if: runner.os == 'macOS'
+        run: |
+          brew install pkg-config libuv openssl@3
+          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+
+      - name: Run cargo test
+        run: cargo test
+
+      - name: Verify clean source tree after build
+        run: |
+          status="$(git status --porcelain --ignore-submodules=none)"
+          if [ -n "$status" ]; then
+            echo "Build modified the source tree:"
+            echo "$status"
+            exit 1
+          fi
+          git submodule foreach --recursive '
+            sub_status="$(git status --porcelain)"
+            if [ -n "$sub_status" ]; then
+              echo "Build modified submodule $name:"
+              echo "$sub_status"
+              exit 1
+            fi
+          '
+
+      - name: Run cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Verify cargo package
+        run: |
+          cargo package
+          crate_file="$(ls target/package/libuwebsockets-sys-*.crate)"
+          size_bytes="$(wc -c < "$crate_file" | tr -d ' ')"
+          echo "Packaged $crate_file ($size_bytes bytes)"
+          if [ "$size_bytes" -ge 10485760 ]; then
+            echo "Crate archive exceeds crates.io 10 MiB limit!"
+            exit 1
+          fi

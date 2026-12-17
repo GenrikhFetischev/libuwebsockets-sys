@@ -8,11 +8,27 @@ edition = "2021"
 links = "uwebsockets"
 license = "MIT"
 keywords = ["http", "websocket", "server", "uwebsockets"]
+include = [
+  "/Cargo.toml",
+  "/README.md",
+  "/build.rs",
+  "/src/**",
+  "/uWebSockets/LICENSE",
+  "/uWebSockets/capi/libuwebsockets.h",
+  "/uWebSockets/capi/libuwebsockets.cpp",
+  "/uWebSockets/src/**",
+  "/uWebSockets/uSockets/LICENSE",
+  "/uWebSockets/uSockets/src/**",
+]
 
 [features]
-uws_vendored = []
+default = ["vendored"]
+vendored = ["dep:cc"]
+uws_vendored = ["vendored"]
 
 [dependencies]
 
 [build-dependencies]
 bindgen = "0.69.2"
+cc = { version = "1", optional = true }
+pkg-config = "0.3"
