@@ -1,6 +1,8 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
+const DEFINES: &[&str] = &["UWS_WITH_PROXY", "LIBUS_USE_OPENSSL", "LIBUS_USE_LIBUV"];
+
 #[cfg(feature = "vendored")]
 const USOCKETS_C_SOURCES: &[&str] = &[
   "uWebSockets/uSockets/src/bsd.c",
@@ -33,6 +35,33 @@ enum NativeDep {
   },
 }
 
+fn is_static_requested() -> bool {
+  env::var("PKG_CONFIG_ALL_STATIC")
+    .map(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
+    .unwrap_or(false)
+}
+
+fn emit_env_override_link_directives(lib_dir: &Path, libs: &[&str]) {
+  println!("cargo:rustc-link-search=native={}", lib_dir.display());
+  let is_static = is_static_requested();
+  for lib in libs {
+    if is_static {
+      println!("cargo:rustc-link-lib=static={lib}");
+    } else {
+      println!("cargo:rustc-link-lib={lib}");
+    }
+  }
+}
+
+fn emit_pkg_config_link_directives(pkg_name: &str) {
+  pkg_config::Config::new()
+    .cargo_metadata(true)
+    .probe(pkg_name)
+    .unwrap_or_else(|e| {
+      panic!("Failed to emit pkg-config link directives for `{pkg_name}`: {e}")
+    });
+}
+
 impl NativeDep {
   fn include_paths(&self) -> Vec<PathBuf> {
     match self {
@@ -44,25 +73,10 @@ impl NativeDep {
   fn emit_link_directives(&self) {
     match self {
       NativeDep::EnvOverride { lib_dir, libs, .. } => {
-        println!("cargo:rustc-link-search=native={}", lib_dir.display());
-        let is_static = env::var("PKG_CONFIG_ALL_STATIC")
-          .map(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
-          .unwrap_or(false);
-        for lib in *libs {
-          if is_static {
-            println!("cargo:rustc-link-lib=static={lib}");
-          } else {
-            println!("cargo:rustc-link-lib={lib}");
-          }
-        }
+        emit_env_override_link_directives(lib_dir, libs);
       }
       NativeDep::PkgConfig { pkg_name, .. } => {
-        pkg_config::Config::new()
-          .cargo_metadata(true)
-          .probe(pkg_name)
-          .unwrap_or_else(|e| {
-            panic!("Failed to emit pkg-config link directives for `{pkg_name}`: {e}")
-          });
+        emit_pkg_config_link_directives(pkg_name);
       }
     }
   }
@@ -150,16 +164,10 @@ impl SystemUws {
   fn emit_link_directives(&self) {
     match self {
       SystemUws::EnvOverride { lib_dir } => {
-        println!("cargo:rustc-link-search=native={}", lib_dir.display());
-        println!("cargo:rustc-link-lib=uwebsockets");
+        emit_env_override_link_directives(lib_dir, &["uwebsockets"]);
       }
       SystemUws::PkgConfig { pkg_name, .. } => {
-        pkg_config::Config::new()
-          .cargo_metadata(true)
-          .probe(pkg_name)
-          .unwrap_or_else(|e| {
-            panic!("Failed to emit pkg-config link directives for `{pkg_name}`: {e}")
-          });
+        emit_pkg_config_link_directives(pkg_name);
       }
     }
   }
@@ -253,6 +261,35 @@ fn resolve_non_vendored_headers(
   );
 }
 
+#[cfg(feature = "vendored")]
+fn new_native_build(
+  manifest_dir: &Path,
+  cpp: bool,
+  std: &str,
+  includes: &[&Path],
+  dep_includes: &[PathBuf],
+  sources: &[&str],
+) -> cc::Build {
+  let mut build = cc::Build::new();
+  if cpp {
+    build.cpp(true);
+  }
+  build.std(std).pic(true).warnings(false);
+  for define in DEFINES {
+    build.define(define, None);
+  }
+  for inc in includes {
+    build.include(inc);
+  }
+  for inc in dep_includes {
+    build.include(inc);
+  }
+  for rel in sources {
+    build.file(manifest_dir.join(rel));
+  }
+  build
+}
+
 #[cfg(not(feature = "vendored"))]
 fn emit_cpp_stdlib(target_os: &str) {
   if target_os == "macos" || target_os == "ios" || target_os == "freebsd" {
@@ -302,11 +339,12 @@ fn main() {
   dep_includes.extend(zlib.include_paths());
 
   let mut bindgen_builder = bindgen::Builder::default()
-    .clang_arg("-DUWS_WITH_PROXY")
-    .clang_arg("-DLIBUS_USE_OPENSSL")
-    .clang_arg("-DLIBUS_USE_LIBUV")
     .header(capi_header.display().to_string())
     .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
+
+  for define in DEFINES {
+    bindgen_builder = bindgen_builder.clang_arg(format!("-D{define}"));
+  }
 
   for inc in &extra_includes {
     bindgen_builder = bindgen_builder.clang_arg(format!("-I{}", inc.display()));
@@ -338,64 +376,40 @@ fn main() {
     // 1. Compile uWebSockets CAPI (C++17) -> libuwebsockets.a
     // Emitted first so GNU ld resolves its references into libusockets_c,
     // libusockets_cpp, transitive system libraries, and the C++ stdlib.
-    let mut capi_build = cc::Build::new();
-    capi_build
-      .cpp(true)
-      .std("c++17")
-      .pic(true)
-      .define("UWS_WITH_PROXY", None)
-      .define("LIBUS_USE_OPENSSL", None)
-      .define("LIBUS_USE_LIBUV", None)
-      .include(&uws_src_dir)
-      .include(&us_src_dir)
-      .warnings(false);
-    for inc in &dep_includes {
-      capi_build.include(inc);
-    }
-    for rel in CAPI_CPP_SOURCES {
-      capi_build.file(manifest_dir.join(rel));
-    }
-    capi_build.compile("uwebsockets");
+    new_native_build(
+      &manifest_dir,
+      true,
+      "c++17",
+      &[&uws_src_dir, &us_src_dir],
+      &dep_includes,
+      CAPI_CPP_SOURCES,
+    )
+    .compile("uwebsockets");
 
     // 2. Compile uSockets C translation units (C11) -> libusockets_c.a
-    let mut usockets_c_build = cc::Build::new();
-    usockets_c_build
-      .std("c11")
-      .pic(true)
-      .flag_if_supported("-pthread")
-      .define("UWS_WITH_PROXY", None)
-      .define("LIBUS_USE_OPENSSL", None)
-      .define("LIBUS_USE_LIBUV", None)
-      .include(&us_src_dir)
-      .warnings(false);
-    for inc in &dep_includes {
-      usockets_c_build.include(inc);
-    }
-    for rel in USOCKETS_C_SOURCES {
-      usockets_c_build.file(manifest_dir.join(rel));
-    }
+    let mut usockets_c_build = new_native_build(
+      &manifest_dir,
+      false,
+      "c11",
+      &[&us_src_dir],
+      &dep_includes,
+      USOCKETS_C_SOURCES,
+    );
+    usockets_c_build.flag_if_supported("-pthread");
     usockets_c_build.compile("usockets_c");
 
     // 3. Compile uSockets C++ translation unit (sni_tree.cpp, C++17) -> libusockets_cpp.a
     // Placed after libusockets_c so GNU ld resolves openssl.c -> sni_* symbols,
     // and cc automatically emits C++ stdlib linking after this archive as well.
-    let mut usockets_cpp_build = cc::Build::new();
-    usockets_cpp_build
-      .cpp(true)
-      .std("c++17")
-      .pic(true)
-      .define("UWS_WITH_PROXY", None)
-      .define("LIBUS_USE_OPENSSL", None)
-      .define("LIBUS_USE_LIBUV", None)
-      .include(&us_src_dir)
-      .warnings(false);
-    for inc in &dep_includes {
-      usockets_cpp_build.include(inc);
-    }
-    for rel in USOCKETS_CPP_SOURCES {
-      usockets_cpp_build.file(manifest_dir.join(rel));
-    }
-    usockets_cpp_build.compile("usockets_cpp");
+    new_native_build(
+      &manifest_dir,
+      true,
+      "c++17",
+      &[&us_src_dir],
+      &dep_includes,
+      USOCKETS_CPP_SOURCES,
+    )
+    .compile("usockets_cpp");
 
     // 4. Emit transitive native library link directives after all local archives.
     libuv.emit_link_directives();

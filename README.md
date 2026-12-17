@@ -24,7 +24,7 @@ xcode-select --install
 brew install pkg-config libuv openssl@3
 ```
 
-If Homebrew's `openssl@3` is keg-only and not on your default `PKG_CONFIG_PATH`, either expose it to `pkg-config` or set `OPENSSL_DIR`:
+Both OpenSSL 3.x (`openssl@3`) and Homebrew OpenSSL 4.x (`openssl` / `openssl@4`) are supported on macOS. If Homebrew's OpenSSL formula is keg-only and not on your default `PKG_CONFIG_PATH`, either expose it to `pkg-config` or set `OPENSSL_DIR`:
 
 ```bash
 export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:${PKG_CONFIG_PATH}"
@@ -87,7 +87,7 @@ Transitive native dependencies are discovered via `pkg-config` by default, with 
 | `OPENSSL_DIR` | Prefix containing `include/` and `lib/` (or `lib64/`) for OpenSSL (`ssl`, `crypto`). |
 | `LIBUV_DIR` | Prefix containing `include/` and `lib/` (or `lib64/`) for `libuv` (`uv`). |
 | `ZLIB_DIR` | Prefix containing `include/` and `lib/` (or `lib64/`) for `zlib` (`z`). |
-| `PKG_CONFIG_ALL_STATIC` | When set to `1`, links `pkg-config` and `*_DIR`-overridden transitive dependencies statically. |
+| `PKG_CONFIG_ALL_STATIC` | When set to `1`, links `pkg-config`, `*_DIR`-overridden transitive dependencies, and `UWS_LIB_DIR` statically. |
 | `UWS_LIB_DIR` | Non-vendored mode: directory containing prebuilt `libuwebsockets`. |
 | `UWS_INCLUDE_DIR` | Non-vendored mode: directory containing `libuwebsockets.h` for `bindgen`. |
 
