@@ -16,3 +16,5 @@ uws_vendored = []
 
 [build-dependencies]
 bindgen = "0.69.2"
+cc = "1"
+pkg-config = "0.3"
