@@ -1,7 +1,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-#[cfg(feature = "uws_vendored")]
+#[cfg(feature = "vendored")]
 const USOCKETS_C_SOURCES: &[&str] = &[
   "uWebSockets/uSockets/src/bsd.c",
   "uWebSockets/uSockets/src/context.c",
@@ -15,13 +15,12 @@ const USOCKETS_C_SOURCES: &[&str] = &[
   "uWebSockets/uSockets/src/crypto/openssl.c",
 ];
 
-#[cfg(feature = "uws_vendored")]
+#[cfg(feature = "vendored")]
 const USOCKETS_CPP_SOURCES: &[&str] = &["uWebSockets/uSockets/src/crypto/sni_tree.cpp"];
 
-#[cfg(feature = "uws_vendored")]
+#[cfg(feature = "vendored")]
 const CAPI_CPP_SOURCES: &[&str] = &["uWebSockets/capi/libuwebsockets.cpp"];
 
-#[cfg_attr(not(feature = "uws_vendored"), allow(dead_code))]
 enum NativeDep {
   EnvOverride {
     include_dir: PathBuf,
@@ -42,7 +41,6 @@ impl NativeDep {
     }
   }
 
-  #[cfg(feature = "uws_vendored")]
   fn emit_link_directives(&self) {
     match self {
       NativeDep::EnvOverride { lib_dir, libs, .. } => {
@@ -111,6 +109,7 @@ fn discover_dep(env_var: &str, pkg_name: &'static str, libs: &'static [&'static 
   }
 }
 
+#[cfg(feature = "vendored")]
 fn ensure_submodule_headers(manifest_dir: &Path) -> (PathBuf, PathBuf) {
   let capi_header = manifest_dir.join("uWebSockets/capi/libuwebsockets.h");
   let usockets_header = manifest_dir.join("uWebSockets/uSockets/src/libusockets.h");
@@ -128,10 +127,147 @@ fn ensure_submodule_headers(manifest_dir: &Path) -> (PathBuf, PathBuf) {
   (capi_header, usockets_header)
 }
 
+#[cfg(not(feature = "vendored"))]
+enum SystemUws {
+  EnvOverride {
+    lib_dir: PathBuf,
+  },
+  PkgConfig {
+    pkg_name: &'static str,
+    include_paths: Vec<PathBuf>,
+  },
+}
+
+#[cfg(not(feature = "vendored"))]
+impl SystemUws {
+  fn include_paths(&self) -> &[PathBuf] {
+    match self {
+      SystemUws::EnvOverride { .. } => &[],
+      SystemUws::PkgConfig { include_paths, .. } => include_paths,
+    }
+  }
+
+  fn emit_link_directives(&self) {
+    match self {
+      SystemUws::EnvOverride { lib_dir } => {
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        println!("cargo:rustc-link-lib=uwebsockets");
+      }
+      SystemUws::PkgConfig { pkg_name, .. } => {
+        pkg_config::Config::new()
+          .cargo_metadata(true)
+          .probe(pkg_name)
+          .unwrap_or_else(|e| {
+            panic!("Failed to emit pkg-config link directives for `{pkg_name}`: {e}")
+          });
+      }
+    }
+  }
+}
+
+#[cfg(not(feature = "vendored"))]
+fn discover_system_uws() -> SystemUws {
+  if let Ok(dir) = env::var("UWS_LIB_DIR") {
+    let lib_dir = PathBuf::from(&dir);
+    if !lib_dir.is_dir() {
+      panic!(
+        "UWS_LIB_DIR is set to `{dir}`, but directory `{}` does not exist.",
+        lib_dir.display()
+      );
+    }
+    return SystemUws::EnvOverride { lib_dir };
+  }
+
+  for pkg_name in ["uwebsockets", "libuwebsockets"] {
+    if let Ok(library) = pkg_config::Config::new()
+      .cargo_metadata(false)
+      .probe(pkg_name)
+    {
+      return SystemUws::PkgConfig {
+        pkg_name,
+        include_paths: library.include_paths,
+      };
+    }
+  }
+
+  panic!(
+    "Non-vendored build (`default-features = false`) could not find a preinstalled `libuwebsockets`.\n\
+     Tried:\n\
+       1. `UWS_LIB_DIR` environment variable (not set)\n\
+       2. `pkg-config` for `uwebsockets` and `libuwebsockets` (not found)\n\
+     To fix this, either:\n\
+       - Set `UWS_LIB_DIR=/path/to/lib` (and optionally `UWS_INCLUDE_DIR=/path/to/include`),\n\
+       - Install a system `libuwebsockets` package with pkg-config metadata, or\n\
+       - Enable the default `vendored` feature to compile uWebSockets from source."
+  );
+}
+
+#[cfg(not(feature = "vendored"))]
+fn resolve_non_vendored_headers(
+  manifest_dir: &Path,
+  system_uws: &SystemUws,
+) -> (PathBuf, Vec<PathBuf>) {
+  let vendored_us_src = manifest_dir.join("uWebSockets/uSockets/src");
+
+  if let Ok(dir) = env::var("UWS_INCLUDE_DIR") {
+    let inc_dir = PathBuf::from(&dir);
+    let capi_header = inc_dir.join("libuwebsockets.h");
+    if !capi_header.is_file() {
+      panic!(
+        "UWS_INCLUDE_DIR is set to `{dir}`, but `{}` does not exist.",
+        capi_header.display()
+      );
+    }
+    let mut extra_includes = vec![inc_dir.clone()];
+    if !inc_dir.join("libusockets.h").is_file() && vendored_us_src.join("libusockets.h").is_file() {
+      extra_includes.push(vendored_us_src);
+    }
+    return (capi_header, extra_includes);
+  }
+
+  for inc_dir in system_uws.include_paths() {
+    let capi_header = inc_dir.join("libuwebsockets.h");
+    if capi_header.is_file() {
+      let mut extra_includes = system_uws.include_paths().to_vec();
+      if !inc_dir.join("libusockets.h").is_file()
+        && vendored_us_src.join("libusockets.h").is_file()
+      {
+        extra_includes.push(vendored_us_src);
+      }
+      return (capi_header, extra_includes);
+    }
+  }
+
+  let vendored_capi_header = manifest_dir.join("uWebSockets/capi/libuwebsockets.h");
+  let vendored_us_header = vendored_us_src.join("libusockets.h");
+  if vendored_capi_header.is_file() && vendored_us_header.is_file() {
+    println!("cargo:rerun-if-changed={}", vendored_capi_header.display());
+    println!("cargo:rerun-if-changed={}", vendored_us_header.display());
+    return (vendored_capi_header, vec![vendored_us_src]);
+  }
+
+  panic!(
+    "Non-vendored build could not locate `libuwebsockets.h` for bindgen.\n\
+     Set `UWS_INCLUDE_DIR=/path/to/include` containing `libuwebsockets.h` (and `libusockets.h`),\n\
+     or initialize the vendored `uWebSockets` submodule (`git submodule update --init --recursive`)."
+  );
+}
+
+#[cfg(not(feature = "vendored"))]
+fn emit_cpp_stdlib(target_os: &str) {
+  if target_os == "macos" || target_os == "ios" || target_os == "freebsd" {
+    println!("cargo:rustc-link-lib=c++");
+  } else {
+    println!("cargo:rustc-link-lib=stdc++");
+  }
+}
+
 fn main() {
   println!("cargo:rerun-if-changed=build.rs");
   println!("cargo:rerun-if-env-changed=PKG_CONFIG_ALL_STATIC");
   println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
+  println!("cargo:rerun-if-env-changed=UWS_LIB_DIR");
+  println!("cargo:rerun-if-env-changed=UWS_INCLUDE_DIR");
 
   let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
   if target_os == "windows" {
@@ -140,12 +276,21 @@ fn main() {
 
   let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
   let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-  let uws_dir = manifest_dir.join("uWebSockets");
-  let us_src_dir = uws_dir.join("uSockets/src");
 
-  let (capi_header, usockets_header) = ensure_submodule_headers(&manifest_dir);
-  println!("cargo:rerun-if-changed={}", capi_header.display());
-  println!("cargo:rerun-if-changed={}", usockets_header.display());
+  #[cfg(not(feature = "vendored"))]
+  let system_uws = discover_system_uws();
+
+  #[cfg(feature = "vendored")]
+  let (capi_header, extra_includes) = {
+    let us_src_dir = manifest_dir.join("uWebSockets/uSockets/src");
+    let (capi_header, usockets_header) = ensure_submodule_headers(&manifest_dir);
+    println!("cargo:rerun-if-changed={}", capi_header.display());
+    println!("cargo:rerun-if-changed={}", usockets_header.display());
+    (capi_header, vec![us_src_dir])
+  };
+
+  #[cfg(not(feature = "vendored"))]
+  let (capi_header, extra_includes) = resolve_non_vendored_headers(&manifest_dir, &system_uws);
 
   let libuv = discover_dep("LIBUV_DIR", "libuv", &["uv"]);
   let openssl = discover_dep("OPENSSL_DIR", "openssl", &["ssl", "crypto"]);
@@ -157,13 +302,15 @@ fn main() {
   dep_includes.extend(zlib.include_paths());
 
   let mut bindgen_builder = bindgen::Builder::default()
-    .clang_arg(format!("-I{}", us_src_dir.display()))
     .clang_arg("-DUWS_WITH_PROXY")
     .clang_arg("-DLIBUS_USE_OPENSSL")
     .clang_arg("-DLIBUS_USE_LIBUV")
     .header(capi_header.display().to_string())
     .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
 
+  for inc in &extra_includes {
+    bindgen_builder = bindgen_builder.clang_arg(format!("-I{}", inc.display()));
+  }
   for inc in &dep_includes {
     bindgen_builder = bindgen_builder.clang_arg(format!("-I{}", inc.display()));
   }
@@ -174,9 +321,12 @@ fn main() {
     .write_to_file(out_dir.join("bindings.rs"))
     .expect("Couldn't write bindings!");
 
-  #[cfg(feature = "uws_vendored")]
+  #[cfg(feature = "vendored")]
   {
+    let uws_dir = manifest_dir.join("uWebSockets");
     let uws_src_dir = uws_dir.join("src");
+    let us_src_dir = uws_dir.join("uSockets/src");
+
     for rel in CAPI_CPP_SOURCES
       .iter()
       .chain(USOCKETS_C_SOURCES.iter())
@@ -251,5 +401,16 @@ fn main() {
     libuv.emit_link_directives();
     openssl.emit_link_directives();
     zlib.emit_link_directives();
+  }
+
+  #[cfg(not(feature = "vendored"))]
+  {
+    // Emit preinstalled libuwebsockets first so linkers resolve its transitive
+    // references against libuv, openssl, zlib, and the C++ standard library.
+    system_uws.emit_link_directives();
+    libuv.emit_link_directives();
+    openssl.emit_link_directives();
+    zlib.emit_link_directives();
+    emit_cpp_stdlib(&target_os);
   }
 }
