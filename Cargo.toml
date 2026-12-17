@@ -8,6 +8,18 @@ edition = "2021"
 links = "uwebsockets"
 license = "MIT"
 keywords = ["http", "websocket", "server", "uwebsockets"]
+include = [
+  "/Cargo.toml",
+  "/README.md",
+  "/build.rs",
+  "/src/**",
+  "/uWebSockets/LICENSE",
+  "/uWebSockets/capi/libuwebsockets.h",
+  "/uWebSockets/capi/libuwebsockets.cpp",
+  "/uWebSockets/src/**",
+  "/uWebSockets/uSockets/LICENSE",
+  "/uWebSockets/uSockets/src/**",
+]
 
 [features]
 default = ["vendored"]
