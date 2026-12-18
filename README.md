@@ -45,13 +45,21 @@ sudo apt-get install -y \
   zlib1g-dev
 ```
 
+## Migration to 0.1.0 (local candidate)
+
+The bundled adapter in [native/adapter.cpp](native/adapter.cpp) defines the
+`uws_rs_v1_` symbols required by the Rust wrappers. System installations must
+provide the same adapter built against compatible native sources. Default
+features include TLS. Disable defaults and enable only `vendored` to omit
+OpenSSL and compile with LIBUS_NO_SSL.
+
 ## Build Modes & Cargo Features
 
 ### Vendored (default)
 
 ```toml
 [dependencies]
-libuwebsockets-sys = "0.0.10"
+libuwebsockets-sys = "0.1.0"
 ```
 
 The `vendored` feature is enabled by default. It compiles the bundled `uWebSockets` CAPI and `uSockets` sources out-of-tree inside Cargo's `OUT_DIR` using the `cc` crate, generates FFI bindings with `bindgen`, and links `libuv`, `openssl`, `zlib`, and the platform C++ standard library (`c++` on macOS, `stdc++` on Linux).
@@ -64,10 +72,10 @@ Disable default features to skip compiling `uWebSockets`/`uSockets` and link aga
 
 ```toml
 [dependencies]
-libuwebsockets-sys = { version = "0.0.10", default-features = false }
+libuwebsockets-sys = { version = "0.1.0", default-features = false }
 ```
 
-In non-vendored mode, `build.rs` still runs `bindgen` and links transitive native dependencies (`libuv`, `openssl`, `zlib`, and the C++ standard library). It locates `libuwebsockets` in the following order:
+In non-vendored mode, `build.rs` still runs `bindgen` and links transitive native dependencies (`libuv`, `zlib`, the C++ standard library and OpenSSL when TLS is enabled). It locates `libuwebsockets` in the following order:
 
 1. `UWS_LIB_DIR`: directory containing the prebuilt `libuwebsockets` library (`cargo:rustc-link-search=native=$UWS_LIB_DIR` and `cargo:rustc-link-lib=uwebsockets`).
 2. `pkg-config`: probes `uwebsockets`, then `libuwebsockets`.
