@@ -1,3 +1,18 @@
+//! Raw uSockets callers must rebuild and update their pre-open handlers.
+//! The callback receives the socket context, descriptor, IP bytes and IP length.
+//! The old descriptor-only callback no longer type-checks.
+//!
+//! ```compile_fail,E0308
+//! use libuwebsockets_sys::{us_socket_context_on_pre_open, us_socket_context_t};
+//! use std::ffi::c_int;
+//!
+//! unsafe extern "C" fn old_handler(fd: c_int) -> c_int { fd }
+//!
+//! unsafe fn register(context: *mut us_socket_context_t) {
+//!     unsafe { us_socket_context_on_pre_open(0, context, Some(old_handler)) }
+//! }
+//! ```
+
 #[allow(warnings)]
 #[allow(clippy::all)]
 pub mod bindings {

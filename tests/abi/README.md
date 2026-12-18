@@ -23,11 +23,22 @@ cargo test --no-default-features --features vendored
 
 In a disposable checkout, hide a declaration from bindgen to check for
 a missing Rust item. Rename the definition of `uws_res_close` in the
-bridge to check for an undefined symbol at link time. To check for
-same-name callback drift at the original pin, change the expected
-pre-open callback from `fn(c_int) -> c_int` to
-`fn(*mut us_socket_context_t, c_int, *mut c_char, c_int) -> c_int`.
-The assignment to `us_socket_context_on_pre_open` must fail to compile.
+bridge to check for an undefined symbol at link time.
+
+## Reviewed upgrade on aarch64-apple-darwin
+
+At uWebSockets 05e6c8b55b4d28293cf23570f0f61318f8600560 and its
+uSockets gitlink 86097c490263ab662d62e8e7b541390bdec7d149, the only
+generated Rust change is the callback for `us_socket_context_on_pre_open`.
+Replace `fn(c_int) -> c_int` with
+`unsafe extern "C" fn(*mut us_socket_context_t, c_int, *mut c_char, c_int) -> c_int`
+(context, descriptor, IP bytes, byte count). Rebuild all raw consumers.
+The crate doctest checks rejection of the old callback. Layouts, constants,
+the uWebSockets C API and the v1 adapter remain unchanged.
+
+The uSockets source inventory is unchanged. Keep the existing libuv
+selection and TLS-only OpenSSL and SNI files. The new guard around
+`LIBUS_RECV_BUFFER_LENGTH` preserves the default of 524288.
 
 Require review of every baseline change. Include the old and new pins,
 target, declaration or layout diff and downstream migration in the review.

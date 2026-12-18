@@ -108,7 +108,7 @@ const _: unsafe extern "C" fn(c_int, *mut us_socket_context_t) = us_socket_conte
 const _: unsafe extern "C" fn(
     c_int,
     *mut us_socket_context_t,
-    Option<unsafe extern "C" fn(c_int) -> c_int>,
+    Option<unsafe extern "C" fn(*mut us_socket_context_t, c_int, *mut c_char, c_int) -> c_int>,
 ) = us_socket_context_on_pre_open;
 const _: unsafe extern "C" fn(
     c_int,
