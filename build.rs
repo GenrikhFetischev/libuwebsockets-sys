@@ -377,6 +377,10 @@ fn main() {
         let uws_src_dir = uws_dir.join("src");
         let us_src_dir = uws_dir.join("uSockets/src");
 
+        // Engine updates can change only transitive C++ or uSockets headers.
+        println!("cargo:rerun-if-changed={}", uws_src_dir.display());
+        println!("cargo:rerun-if-changed={}", us_src_dir.display());
+
         for rel in CAPI_CPP_SOURCES
             .iter()
             .chain(USOCKETS_C_SOURCES.iter())
