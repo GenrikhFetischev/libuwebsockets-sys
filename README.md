@@ -51,6 +51,15 @@ sudo apt-get install -y \
   zlib1g-dev
 ```
 
+## Migration to 0.2.0
+
+Rebuild all native consumers. The callback passed to
+`us_socket_context_on_pre_open` now takes context, descriptor, IP pointer
+and IP length, and returns a descriptor. Replace descriptor-only callbacks.
+For system builds, reinstall the archive and both headers together with the
+[installation helper](#install-a-native-library). Bundled header fallback
+has been removed. Select the same TLS mode throughout.
+
 ## Migration to 0.1.0
 
 The bundled adapter in [native/adapter.cpp](native/adapter.cpp) defines the
@@ -65,7 +74,7 @@ OpenSSL and compile with LIBUS_NO_SSL.
 
 ```toml
 [dependencies]
-libuwebsockets-sys = "0.1.0"
+libuwebsockets-sys = "0.2.0"
 ```
 
 The `vendored` feature is enabled by default. It compiles the bundled `uWebSockets` CAPI and `uSockets` sources out-of-tree inside Cargo's `OUT_DIR` using the `cc` crate, generates FFI bindings with `bindgen`, and links `libuv`, `openssl`, `zlib`, and the platform C++ standard library (`c++` on macOS, `stdc++` on Linux).
@@ -120,7 +129,7 @@ Disable default features to skip compiling `uWebSockets`/`uSockets` and link aga
 
 ```toml
 [dependencies]
-libuwebsockets-sys = { version = "0.1.0", default-features = false }
+libuwebsockets-sys = { version = "0.2.0", default-features = false }
 ```
 
 In non-vendored mode, `build.rs` still runs `bindgen` and links transitive native dependencies (`libuv`, `zlib`, the C++ standard library and OpenSSL when TLS is enabled). It locates `libuwebsockets` in the following order:

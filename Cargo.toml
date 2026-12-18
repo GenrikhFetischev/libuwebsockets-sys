@@ -1,6 +1,6 @@
 [package]
 name = "libuwebsockets-sys"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Genrikh Fetishchev <genrikhfetischev@gmail.com>"]
 description = "Bindings to the uWebSockets CAPI"
 homepage = "https://github.com/GenrikhFetischev/libuwebsockets-sys"
