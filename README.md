@@ -45,7 +45,7 @@ sudo apt-get install -y \
   zlib1g-dev
 ```
 
-## Migration to 0.1.0 (local candidate)
+## Migration to 0.1.0
 
 The bundled adapter in [native/adapter.cpp](native/adapter.cpp) defines the
 `uws_rs_v1_` symbols required by the Rust wrappers. System installations must
