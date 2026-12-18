@@ -74,3 +74,10 @@ extern "C" bool uws_rs_v1_on_data(int ssl, void *response,
         return false;
     }
 }
+
+// Link-time identity for the four-argument uSockets pre-open callback.
+#ifdef LIBUS_USE_OPENSSL
+extern "C" void uws_rs_abi_2_tls() noexcept {}
+#else
+extern "C" void uws_rs_abi_2_plain() noexcept {}
+#endif

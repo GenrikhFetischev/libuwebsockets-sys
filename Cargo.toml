@@ -12,6 +12,7 @@ include = [
   "/Cargo.toml",
   "/README.md",
   "/build.rs",
+  "/scripts/install-native.py",
   "/native/**",
   "/src/**",
   "/uWebSockets/LICENSE",

@@ -18,7 +18,7 @@ Building `libuwebsockets-sys` requires:
 - `pkg-config`
 - `libclang` (required by `bindgen` at build time)
 - `libuv` development headers and libraries
-- `openssl` (`libssl`, `libcrypto`) development headers and libraries
+- `openssl` (`libssl`, `libcrypto`) development headers and libraries for TLS builds only
 - `zlib` development headers and libraries
 
 ### macOS (Homebrew)
@@ -71,6 +71,47 @@ libuwebsockets-sys = "0.1.0"
 The `vendored` feature is enabled by default. It compiles the bundled `uWebSockets` CAPI and `uSockets` sources out-of-tree inside Cargo's `OUT_DIR` using the `cc` crate, generates FFI bindings with `bindgen`, and links `libuv`, `openssl`, `zlib`, and the platform C++ standard library (`c++` on macOS, `stdc++` on Linux).
 
 `uws_vendored` is retained as a compatibility alias for `vendored`.
+
+### Install a native library
+
+On Linux or macOS, use Python 3.9+, Cargo, `ar` and the build prerequisites
+above. Initialize submodules for a Git checkout. Run this from the sys crate
+directory on the target host, with dependencies visible through `pkg-config`.
+
+```bash
+prefix="$HOME/.local/uws-plain"
+python3 scripts/install-native.py --prefix "$prefix" --mode plain
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+pkg-config --cflags --libs uwebsockets
+```
+
+The helper builds the vendored release profile. It combines the bridge,
+adapter, uSockets C objects and (for TLS) SNI C++ object into
+`lib/libuwebsockets.a`. The relocatable `lib/pkgconfig/uwebsockets.pc`
+lists the C++ runtime, zlib, libuv and (for TLS) OpenSSL. Use
+`pkg-config --static --libs uwebsockets` for static transitive dependencies.
+
+For TLS, rerun with `--mode tls` and a separate prefix, select that prefix
+and add `features = ["tls"]` to the non-vendored dependency below.
+Rebuild after changing revisions or native build settings. Reusing a prefix
+replaces its archive, both headers and pkg-config file.
+
+Both installed headers identify ABI revision 2 (four-argument pre-open)
+and TLS mode (0 plain, 1 TLS). The macros are `UWS_ABI_REVISION` and
+`UWS_ABI_TLS` in `include/libuwebsockets.h`, and `USOCKETS_ABI_REVISION`
+and `USOCKETS_ABI_TLS` in `include/libusockets.h`. The matching adapter
+exports `uws_rs_abi_2_plain` or `uws_rs_abi_2_tls`.
+
+To bypass uWebSockets pkg-config discovery, set both directories instead.
+
+```bash
+export UWS_LIB_DIR="$prefix/lib"
+export UWS_INCLUDE_DIR="$prefix/include"
+```
+
+From a source checkout, run `python3 scripts/test-install.py` to build
+temporary installations in both modes, run standalone C and Rust consumers,
+and check plain binaries for OpenSSL dependencies.
 
 ### Non-vendored (system library)
 
