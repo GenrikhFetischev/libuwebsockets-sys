@@ -29,7 +29,7 @@ const USOCKETS_C_SOURCES: &[&str] = &[
 const USOCKETS_CPP_SOURCES: &[&str] = &["uWebSockets/uSockets/src/crypto/sni_tree.cpp"];
 
 #[cfg(feature = "vendored")]
-const CAPI_CPP_SOURCES: &[&str] = &["uWebSockets/capi/libuwebsockets.cpp", "native/adapter.cpp"];
+const CAPI_CPP_SOURCES: &[&str] = &["native/capi/libuwebsockets.cpp", "native/adapter.cpp"];
 
 enum NativeDep {
     EnvOverride {
@@ -132,8 +132,8 @@ fn discover_dep(env_var: &str, pkg_name: &'static str, libs: &'static [&'static 
 }
 
 #[cfg(feature = "vendored")]
-fn ensure_submodule_headers(manifest_dir: &Path) -> (PathBuf, PathBuf) {
-    let capi_header = manifest_dir.join("uWebSockets/capi/libuwebsockets.h");
+fn ensure_vendored_headers(manifest_dir: &Path) -> (PathBuf, PathBuf) {
+    let capi_header = manifest_dir.join("native/capi/libuwebsockets.h");
     let usockets_header = manifest_dir.join("uWebSockets/uSockets/src/libusockets.h");
 
     if !capi_header.is_file() || !usockets_header.is_file() {
@@ -256,7 +256,7 @@ fn resolve_non_vendored_headers(
         }
     }
 
-    let vendored_capi_header = manifest_dir.join("uWebSockets/capi/libuwebsockets.h");
+    let vendored_capi_header = manifest_dir.join("native/capi/libuwebsockets.h");
     let vendored_us_header = vendored_us_src.join("libusockets.h");
     if vendored_capi_header.is_file() && vendored_us_header.is_file() {
         println!("cargo:rerun-if-changed={}", vendored_capi_header.display());
@@ -330,7 +330,7 @@ fn main() {
     #[cfg(feature = "vendored")]
     let (capi_header, extra_includes) = {
         let us_src_dir = manifest_dir.join("uWebSockets/uSockets/src");
-        let (capi_header, usockets_header) = ensure_submodule_headers(&manifest_dir);
+        let (capi_header, usockets_header) = ensure_vendored_headers(&manifest_dir);
         println!("cargo:rerun-if-changed={}", capi_header.display());
         println!("cargo:rerun-if-changed={}", usockets_header.display());
         (capi_header, vec![us_src_dir])

@@ -4,6 +4,12 @@ Low-level Rust FFI bindings to the [uWebSockets CAPI](https://github.com/uNetwor
 
 `libuwebsockets-sys` handles native compilation (in `vendored` mode) and emits all required linker directives (`libuv`, `openssl`, `zlib`, and the platform C++ standard library), so downstream crates do not need a custom `build.rs`.
 
+This crate maintains the C API in [native/capi](native/capi). We copied
+`libuwebsockets.h` and `libuwebsockets.cpp` unchanged from
+[uWebSockets v20.58.0](https://github.com/uNetworking/uWebSockets/tree/fc2b7be765983fbce8a3839bc3ff16b51c81b44b/capi),
+including their original notices. The upstream submodule supplies the engine
+headers and uSockets sources.
+
 ## Host Prerequisites
 
 Building `libuwebsockets-sys` requires:
@@ -84,7 +90,7 @@ For headers passed to `bindgen`, non-vendored mode checks:
 
 1. `UWS_INCLUDE_DIR`: directory containing `libuwebsockets.h` (and `libusockets.h` if not using the bundled submodule header).
 2. Include paths reported by `pkg-config` (when resolved via `pkg-config`).
-3. Bundled submodule headers (`uWebSockets/capi` and `uWebSockets/uSockets/src`) if present.
+3. Bundled headers (`native/capi` and `uWebSockets/uSockets/src`) if present.
 
 ## Environment Variable Overrides
 

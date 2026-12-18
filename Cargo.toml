@@ -15,8 +15,6 @@ include = [
   "/native/**",
   "/src/**",
   "/uWebSockets/LICENSE",
-  "/uWebSockets/capi/libuwebsockets.h",
-  "/uWebSockets/capi/libuwebsockets.cpp",
   "/uWebSockets/src/**",
   "/uWebSockets/uSockets/LICENSE",
   "/uWebSockets/uSockets/src/**",
