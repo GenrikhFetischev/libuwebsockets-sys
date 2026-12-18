@@ -24,12 +24,12 @@ include = [
 [features]
 default = ["vendored", "tls"]
 tls = []
-vendored = ["dep:cc"]
+vendored = []
 uws_vendored = ["vendored"]
 
 [dependencies]
 
 [build-dependencies]
 bindgen = "0.69.2"
-cc = { version = "1", optional = true }
+cc = "1"
 pkg-config = "0.3"

@@ -111,7 +111,8 @@ export UWS_INCLUDE_DIR="$prefix/include"
 
 From a source checkout, run `python3 scripts/test-install.py` to build
 temporary installations in both modes, run standalone C and Rust consumers,
-and check plain binaries for OpenSSL dependencies.
+check plain binaries for OpenSSL dependencies and verify that incompatible
+headers and archives fail at build time.
 
 ### Non-vendored (system library)
 
@@ -127,11 +128,18 @@ In non-vendored mode, `build.rs` still runs `bindgen` and links transitive nativ
 1. `UWS_LIB_DIR`: directory containing the prebuilt `libuwebsockets` library (`cargo:rustc-link-search=native=$UWS_LIB_DIR` and `cargo:rustc-link-lib=uwebsockets`).
 2. `pkg-config`: probes `uwebsockets`, then `libuwebsockets`.
 
-For headers passed to `bindgen`, non-vendored mode checks:
+Set `UWS_INCLUDE_DIR` when using `UWS_LIB_DIR`. With pkg-config, the
+reported include paths are used unless `UWS_INCLUDE_DIR` overrides them.
+Both installed headers must be in the same directory. System builds never
+substitute bundled headers.
 
-1. `UWS_INCLUDE_DIR`: directory containing `libuwebsockets.h` (and `libusockets.h` if not using the bundled submodule header).
-2. Include paths reported by `pkg-config` (when resolved via `pkg-config`).
-3. Bundled headers (`native/capi` and `uWebSockets/uSockets/src`) if present.
+Even `cargo check` needs a C11 compiler and linker for the target. The build
+checks both headers for ABI revision 2 and the requested TLS mode, then links
+a probe against the matching ABI symbol and all five v1 adapter functions.
+The build never runs the target probe. For cross builds, configure the target
+C compiler and target dependency search paths. If the check fails, reinstall
+both headers and the library together using the helper above with the mode
+matching your Cargo features.
 
 ## Environment Variable Overrides
 
@@ -144,7 +152,7 @@ Transitive native dependencies are discovered via `pkg-config` by default, with 
 | `ZLIB_DIR` | Prefix containing `include/` and `lib/` (or `lib64/`) for `zlib` (`z`). |
 | `PKG_CONFIG_ALL_STATIC` | When set to `1`, links `pkg-config`, `*_DIR`-overridden transitive dependencies, and `UWS_LIB_DIR` statically. |
 | `UWS_LIB_DIR` | Non-vendored mode: directory containing prebuilt `libuwebsockets`. |
-| `UWS_INCLUDE_DIR` | Non-vendored mode: directory containing `libuwebsockets.h` for `bindgen`. |
+| `UWS_INCLUDE_DIR` | Non-vendored mode: directory containing `libuwebsockets.h` and `libusockets.h`. |
 
 ## Development
 
