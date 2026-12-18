@@ -70,6 +70,32 @@ fn emit_pkg_config_link_directives(pkg_name: &str) {
         });
 }
 
+// pkg-config-rs emits static= only for archives outside the system roots.
+// A bare -l would prefer a sibling shared library and check the wrong ABI.
+#[cfg(not(feature = "vendored"))]
+fn pkg_archive(package: &str, paths: &[PathBuf], name: &str) -> Option<PathBuf> {
+    let key = package.to_ascii_uppercase().replace('-', "_");
+    if env::var_os(format!("{key}_STATIC")).is_none()
+        && (env::var_os(format!("{key}_DYNAMIC")).is_some()
+            || env::var_os("PKG_CONFIG_ALL_STATIC").is_none())
+    {
+        return None;
+    }
+    let roots = if cfg!(target_os = "macos") {
+        vec![PathBuf::from("/Library"), PathBuf::from("/System")]
+    } else {
+        vec![env::var_os("PKG_CONFIG_SYSROOT_DIR")
+            .or_else(|| env::var_os("SYSROOT"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/usr"))]
+    };
+    paths
+        .iter()
+        .filter(|dir| !roots.iter().any(|root| dir.starts_with(root)))
+        .map(|dir| dir.join(format!("lib{name}.a")))
+        .find(|file| file.is_file())
+}
+
 impl NativeDep {
     fn include_paths(&self) -> Vec<PathBuf> {
         match self {
@@ -84,15 +110,23 @@ impl NativeDep {
             Self::EnvOverride { lib_dir, libs, .. } => {
                 command.arg("-L").arg(lib_dir);
                 for name in *libs {
-                    command.arg(format!("-l{name}"));
+                    if is_static_requested() {
+                        command.arg(lib_dir.join(format!("lib{name}.a")));
+                    } else {
+                        command.arg(format!("-l{name}"));
+                    }
                 }
             }
-            Self::PkgConfig { library, .. } => {
+            Self::PkgConfig { library, pkg_name } => {
                 for dir in &library.link_paths {
                     command.arg("-L").arg(dir);
                 }
                 for name in &library.libs {
-                    command.arg(format!("-l{name}"));
+                    if let Some(archive) = pkg_archive(pkg_name, &library.link_paths, name) {
+                        command.arg(archive);
+                    } else {
+                        command.arg(format!("-l{name}"));
+                    }
                 }
                 command.args(&library.link_files);
                 for path in &library.framework_paths {
@@ -419,6 +453,7 @@ fn main() {
             );
         }
 
+        println!("cargo:rerun-if-changed=native/private.hpp");
         // 1. Compile uWebSockets CAPI (C++17) -> libuwebsockets.a
         // Emitted first so GNU ld resolves its references into libusockets_c,
         // libusockets_cpp, transitive system libraries, and the C++ stdlib.
@@ -432,6 +467,8 @@ fn main() {
         )
         // HttpParser trims bytes below 33 using plain char comparisons.
         // Match unsigned-char platforms for opaque HTTP header values.
+        .flag("-include")
+        .flag("native/private.hpp")
         .flag("-funsigned-char")
         .compile("uwebsockets");
 

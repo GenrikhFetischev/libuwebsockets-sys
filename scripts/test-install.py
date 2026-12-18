@@ -94,6 +94,18 @@ fn main() {
         archive.write_bytes((root / other / "lib/libuwebsockets.a").read_bytes())
         rejected(project, env, mode, marker)
 
+        # A compatible shared object must not hide a stale static archive.
+        fixture(project, archive, marker)
+        shared = archive.with_suffix(".dylib" if sys.platform == "darwin" else ".so")
+        subprocess.run(["cc", "-shared", "-fPIC", project / "fixture.c", "-o", shared],
+                       check=True)
+        try:
+            fixture(project, archive, None)
+            static = "UWEBSOCKETS_STATIC" if discovery == "pkg" else "PKG_CONFIG_ALL_STATIC"
+            rejected(project, {**env, static: "1"}, mode, marker)
+        finally:
+            shared.unlink()
+
         # A cross-build must succeed even if running the probe would fail.
         fixture(project, archive, marker)
         subprocess.run(["cargo", "check"], cwd=project, env=env, check=True)
@@ -159,6 +171,10 @@ int main(void) {{
 
 
 if __name__ == "__main__":
+    if sys.platform == "darwin" and "MACOSX_DEPLOYMENT_TARGET" not in os.environ:
+        # Match the SDK default used by cc-rs for the installed archive.
+        os.environ["MACOSX_DEPLOYMENT_TARGET"] = subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True).strip()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         for mode in ("plain", "tls"):
