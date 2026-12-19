@@ -13,6 +13,14 @@
 //! }
 //! ```
 
+// Retain the native archives linked by the optional sys crates.
+#[cfg(feature = "bundled-libuv")]
+use libuv_sys2 as _;
+#[cfg(feature = "bundled-zlib")]
+use libz_sys as _;
+#[cfg(feature = "bundled-openssl")]
+use openssl_sys as _;
+
 #[allow(warnings)]
 #[allow(clippy::all)]
 pub mod bindings {

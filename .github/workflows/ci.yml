@@ -24,6 +24,13 @@ jobs:
         with:
           components: clippy
 
+      - name: Test bundled libraries without system discovery
+        env:
+          PKG_CONFIG: "false"
+        run: |
+          cargo test --features bundled
+          cargo test --no-default-features --features bundled-libuv,bundled-zlib
+
       - name: Install Linux prerequisites
         if: runner.os == 'Linux'
         run: |
