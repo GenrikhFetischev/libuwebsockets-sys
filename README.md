@@ -12,7 +12,21 @@ This crate maintains the C API in [native/capi](native/capi). We copied
 including their original notices. The upstream submodule supplies the engine
 headers and uSockets sources.
 
-## Host Prerequisites
+## Building without system libuv, zlib or OpenSSL
+
+```toml
+[dependencies]
+libuwebsockets-sys = { version = "0.2.1", features = ["bundled"] }
+```
+
+`bundled` builds all three libraries from source and enables TLS. You still
+need C11 and C++17 compilers, libclang, Perl and Make. To bundle individual
+libraries, select `bundled-libuv`, `bundled-zlib` or `bundled-openssl`.
+Each enables `vendored`, and `bundled-openssl` also enables `tls`. For a
+plain HTTP build, disable default features and select `bundled-libuv` and
+`bundled-zlib`. The default build uses system libraries.
+
+## Host Prerequisites for the Default Build
 
 Building `libuwebsockets-sys` requires:
 

@@ -32,6 +32,8 @@ const USOCKETS_CPP_SOURCES: &[&str] = &["uWebSockets/uSockets/src/crypto/sni_tre
 const CAPI_CPP_SOURCES: &[&str] = &["native/capi/libuwebsockets.cpp", "native/adapter.cpp"];
 
 enum NativeDep {
+    #[cfg(feature = "vendored")]
+    Cargo(Vec<PathBuf>),
     EnvOverride {
         include_dir: PathBuf,
         lib_dir: PathBuf,
@@ -99,6 +101,8 @@ fn pkg_archive(package: &str, paths: &[PathBuf], name: &str) -> Option<PathBuf> 
 impl NativeDep {
     fn include_paths(&self) -> Vec<PathBuf> {
         match self {
+            #[cfg(feature = "vendored")]
+            Self::Cargo(paths) => paths.clone(),
             NativeDep::EnvOverride { include_dir, .. } => vec![include_dir.clone()],
             NativeDep::PkgConfig { library, .. } => library.include_paths.clone(),
         }
@@ -160,6 +164,8 @@ impl NativeDep {
 
     fn emit_link_directives(&self) {
         match self {
+            #[cfg(feature = "vendored")]
+            Self::Cargo(_) => {} // Cargo links the sys crate after our native archives.
             NativeDep::EnvOverride { lib_dir, libs, .. } => {
                 emit_env_override_link_directives(lib_dir, libs);
             }
@@ -170,7 +176,25 @@ impl NativeDep {
     }
 }
 
-fn discover_dep(env_var: &str, pkg_name: &'static str, libs: &'static [&'static str]) -> NativeDep {
+fn discover_dep(
+    bundled: bool,
+    metadata: &str,
+    env_var: &str,
+    pkg_name: &'static str,
+    libs: &'static [&'static str],
+) -> NativeDep {
+    #[cfg(feature = "vendored")]
+    if bundled {
+        // libuv-sys2 emits an include path relative to its own source tree.
+        if metadata == "DEP_UV_INCLUDE" {
+            println!("cargo:rerun-if-changed=native/libuv/include");
+            return NativeDep::Cargo(vec![PathBuf::from("native/libuv/include")]);
+        }
+        let paths = env::var_os(metadata).unwrap_or_else(|| panic!("Missing {metadata}"));
+        return NativeDep::Cargo(env::split_paths(&paths).collect());
+    }
+    #[cfg(not(feature = "vendored"))]
+    let _ = (bundled, metadata);
     println!("cargo:rerun-if-env-changed={env_var}");
     if let Ok(dir) = env::var(env_var) {
         let root = PathBuf::from(&dir);
@@ -360,10 +384,28 @@ fn main() {
     #[cfg(not(feature = "vendored"))]
     let (capi_header, extra_includes) = installed_headers(&system_uws);
 
-    let libuv = discover_dep("LIBUV_DIR", "libuv", &["uv"]);
+    let libuv = discover_dep(
+        cfg!(feature = "bundled-libuv"),
+        "DEP_UV_INCLUDE",
+        "LIBUV_DIR",
+        "libuv",
+        &["uv"],
+    );
     #[cfg(feature = "tls")]
-    let openssl = discover_dep("OPENSSL_DIR", "openssl", &["ssl", "crypto"]);
-    let zlib = discover_dep("ZLIB_DIR", "zlib", &["z"]);
+    let openssl = discover_dep(
+        cfg!(feature = "bundled-openssl"),
+        "DEP_OPENSSL_INCLUDE",
+        "OPENSSL_DIR",
+        "openssl",
+        &["ssl", "crypto"],
+    );
+    let zlib = discover_dep(
+        cfg!(feature = "bundled-zlib"),
+        "DEP_Z_INCLUDE",
+        "ZLIB_DIR",
+        "zlib",
+        &["z"],
+    );
 
     let mut dep_includes: Vec<PathBuf> = Vec::new();
     dep_includes.extend(libuv.include_paths());

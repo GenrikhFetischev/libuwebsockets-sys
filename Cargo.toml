@@ -1,6 +1,6 @@
 [package]
 name = "libuwebsockets-sys"
-version = "0.2.0"
+version = "0.2.1"
 authors = ["Genrikh Fetishchev <genrikhfetischev@gmail.com>"]
 description = "Bindings to the uWebSockets CAPI"
 homepage = "https://github.com/GenrikhFetischev/libuwebsockets-sys"
@@ -27,7 +27,16 @@ tls = []
 vendored = []
 uws_vendored = ["vendored"]
 
+bundled = ["bundled-libuv", "bundled-zlib", "bundled-openssl"]
+bundled-libuv = ["vendored", "dep:libuv-sys2"]
+bundled-zlib = ["vendored", "dep:libz-sys"]
+bundled-openssl = ["vendored", "tls", "dep:openssl-sys"]
+
 [dependencies]
+# Keep native/libuv/include in sync with this exact release.
+libuv-sys2 = { version = "=1.53.1", optional = true, features = ["skip-pkg-config"] }
+libz-sys = { version = "1.1", optional = true, features = ["static"] }
+openssl-sys = { version = "0.9", optional = true, features = ["vendored"] }
 
 [build-dependencies]
 bindgen = "0.69.2"
