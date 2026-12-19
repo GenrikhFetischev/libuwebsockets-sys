@@ -1,5 +1,7 @@
 # libuwebsockets-sys
 
+[uWS Rust guide](https://genrikhfetischev.github.io/async_uws/) · [Native builds and FFI](https://genrikhfetischev.github.io/async_uws/native.html) · [ABI 2 migration](https://genrikhfetischev.github.io/async_uws/migration.html) · [API reference](https://docs.rs/libuwebsockets-sys/0.2.0/)
+
 Low-level Rust FFI bindings to the [uWebSockets CAPI](https://github.com/uNetworking/uWebSockets).
 
 `libuwebsockets-sys` handles native compilation (in `vendored` mode) and emits all required linker directives (`libuv`, `openssl`, `zlib`, and the platform C++ standard library), so downstream crates do not need a custom `build.rs`.
